@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: stg_clientes
+    columns:
+      - name: cliente_id
+        tests: [unique, not_null]
+  - name: stg_vendedores
+    columns:
+      - name: vendedor_id
+        tests: [unique, not_null]
+  - name: stg_pedidos
+    columns:
+      - name: pedido_id
+        tests: [unique, not_null]
+  - name: stg_facturas
+    columns:
+      - name: factura_id
+        tests: [unique, not_null]
+  - name: stg_cobranzas
+    columns:
+      - name: cobranza_id
+        tests: [unique, not_null]
+      - name: medio
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['efectivo', 'transferencia', 'mercado_pago', 'cheque', 'tarjeta']
+  - name: stg_liquidaciones
+    columns:
+      - name: liquidacion_id
+        tests: [unique, not_null]
+  - name: stg_planes
+    columns:
+      - name: plan_id
+        tests: [unique, not_null]

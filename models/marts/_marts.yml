@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: mart_aging_clientes
+    description: "Deuda por cliente y tramo de antiguedad. Se publica en la pestaña reporte."
+    columns:
+      - name: cliente_id
+        tests: [unique, not_null]
+  - name: mart_conciliacion_alertas
+    description: "Lista unica de todo lo que no cierra: un problema por fila."
+    columns:
+      - name: tipo_error
+        tests: [not_null]
+      - name: registro_id
+        tests: [not_null]
+  - name: mart_kpis
+    description: "Indicadores generales a la fecha de corte: saldo, vencido, DSO, tarjetas en transito."
+  - name: mart_costo_tarjetas
+    description: "Costo de cobrar con tarjeta por procesadora, tipo y cuotas."

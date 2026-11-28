@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: sheets
+    description: "Pestañas de la planilla de Google Sheets, extraidas con scripts/extract_sheets.py"
+    meta:
+      external_location: "data/sheets/{name}.csv"
+    tables:
+      - name: vendedores
+      - name: clientes
+      - name: pedidos
+      - name: facturas
+      - name: cobranzas
+      - name: liquidaciones_tarjeta
+      - name: planes_tarjetas
+
+  - name: demo
+    description: "Hoja de respuestas de los datos de prueba (no existe con datos reales)"
+    tables:
+      - name: errores_sembrados
+        meta:
+          external_location: "data/generated/_errores_sembrados.csv"
