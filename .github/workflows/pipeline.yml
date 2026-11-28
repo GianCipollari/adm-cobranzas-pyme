@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 20
     env:
       SHEET_ID: ${{ secrets.SHEET_ID }}
-      GOOGLE_SA_JSON: ${{ runner.temp }}/service_account.json
+      GOOGLE_SA_JSON: /tmp/service_account.json
 
     steps:
       - name: Bajar el repo
