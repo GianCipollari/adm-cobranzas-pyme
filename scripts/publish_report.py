@@ -1,0 +1,125 @@
+"""Publica los resultados de la conciliacion en la planilla de Google Sheets.
+
+Escribe tres pestañas (las crea si no existen y las reescribe completas):
+    reporte          indicadores generales + deuda por cliente y tramo
+    alertas          todo lo que no cierra, un problema por fila
+    costo_tarjetas   costo de cobrar con tarjeta por procesadora y plan
+
+Lee los marts de data/cobranzas.duckdb (hay que correr antes dbt build).
+Usa las mismas variables de entorno que extract_sheets.py: GOOGLE_SA_JSON y SHEET_ID.
+
+Uso: python scripts/publish_report.py
+"""
+import math
+import os
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import duckdb
+import gspread
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = ROOT / "data" / "cobranzas.duckdb"
+SCHEMA = "main_marts"
+MONEDA = {"numberFormat": {"type": "CURRENCY", "pattern": "$#,##0.00"}}
+NEGRITA = {"textFormat": {"bold": True}}
+
+KPIS = [
+    ("saldo_por_cobrar", "Saldo por cobrar"),
+    ("saldo_vencido", "Vencido"),
+    ("saldo_vencido_mas_30", "Vencido + 30 días"),
+    ("saldo_vencido_mas_90", "Vencido + 90 días"),
+    ("dso_dias", "DSO (días)"),
+    ("tarjetas_en_transito", "Tarjetas en tránsito"),
+    ("costo_tarjetas_pct", "Costo tarjetas (%)"),
+    ("alertas", "Alertas abiertas"),
+]
+
+
+def celda(v):
+    """Convierte un valor de DuckDB a algo que la API de Sheets acepte."""
+    if v is None:
+        return ""
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, float) and math.isnan(v):
+        return ""
+    if isinstance(v, (date, datetime)):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, bool):
+        return "SI" if v else ""
+    return v
+
+
+def consulta(con, sql):
+    res = con.execute(sql)
+    columnas = [d[0] for d in res.description]
+    return columnas, [[celda(v) for v in fila] for fila in res.fetchall()]
+
+
+def pestana(planilla, nombre, filas_min=100, cols_min=20):
+    try:
+        ws = planilla.worksheet(nombre)
+    except gspread.WorksheetNotFound:
+        ws = planilla.add_worksheet(title=nombre, rows=filas_min, cols=cols_min)
+    ws.clear()
+    return ws
+
+
+def escribir(ws, valores, inicio="A1"):
+    ws.update(values=valores, range_name=inicio, value_input_option="USER_ENTERED")
+
+
+def main():
+    con = duckdb.connect(str(DB), read_only=True)
+    cliente = gspread.service_account(filename=os.environ["GOOGLE_SA_JSON"])
+    planilla = cliente.open_by_key(os.environ["SHEET_ID"])
+    ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
+
+    # --- reporte: indicadores + aging ---------------------------------------
+    _, kpi = consulta(con, f"select * from {SCHEMA}.mart_kpis")
+    kpi_cols = [d[0] for d in con.execute(f"select * from {SCHEMA}.mart_kpis limit 0").description]
+    kpi = dict(zip(kpi_cols, kpi[0]))
+    cols_aging, aging = consulta(con, f"select * from {SCHEMA}.mart_aging_clientes")
+
+    ws = pestana(planilla, "reporte", filas_min=len(aging) + 20)
+    escribir(ws, [
+        [f"Reporte de cobranzas · corte {kpi['fecha_corte']} · actualizado {ahora}"],
+        [],
+        [etiqueta for _, etiqueta in KPIS],
+        [kpi[c] for c, _ in KPIS],
+        [],
+        cols_aging,
+        *aging,
+    ])
+    ws.format("A1", {"textFormat": {"bold": True, "fontSize": 12}})
+    ws.format("A3:H3", NEGRITA)
+    ws.format("A4:D4", MONEDA)
+    ws.format("F4", MONEDA)
+    ws.format("A6:Z6", NEGRITA)
+    ws.format(f"F7:K{6 + len(aging)}", MONEDA)
+    ws.freeze(rows=6)
+
+    # --- alertas -------------------------------------------------------------
+    cols_al, alertas = consulta(
+        con, f"select * from {SCHEMA}.mart_conciliacion_alertas order by tipo_error, cliente_id, registro_id")
+    ws = pestana(planilla, "alertas", filas_min=len(alertas) + 10)
+    escribir(ws, [cols_al, *alertas])
+    ws.format("A1:Z1", NEGRITA)
+    ws.freeze(rows=1)
+
+    # --- costo de tarjetas ---------------------------------------------------
+    cols_ct, costos = consulta(con, f"select * from {SCHEMA}.mart_costo_tarjetas")
+    ws = pestana(planilla, "costo_tarjetas", filas_min=len(costos) + 10)
+    escribir(ws, [cols_ct, *costos])
+    ws.format("A1:Z1", NEGRITA)
+    ws.freeze(rows=1)
+
+    print(f"reporte          {len(aging):>4} clientes con saldo")
+    print(f"alertas          {len(alertas):>4} problemas")
+    print(f"costo_tarjetas   {len(costos):>4} planes")
+
+
+if __name__ == "__main__":
+    main()
