@@ -1,0 +1,47 @@
+name: Conciliacion diaria
+
+# Todos los dias a las 7:00 de Argentina (10:00 UTC), y a mano desde la pestaña Actions.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHEET_ID: ${{ secrets.SHEET_ID }}
+      GOOGLE_SA_JSON: ${{ runner.temp }}/service_account.json
+
+    steps:
+      - name: Bajar el repo
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Escribir la clave de la cuenta de servicio
+        env:
+          SA_CONTENT: ${{ secrets.GOOGLE_SA_JSON_CONTENT }}
+        run: printf '%s' "$SA_CONTENT" > "$GOOGLE_SA_JSON"
+
+      - name: Extraer la planilla
+        run: python scripts/extract_sheets.py
+
+      - name: Conciliar (dbt)
+        # El test de la hoja de respuestas solo corre con datos de prueba en local
+        run: dbt build --profiles-dir ci --exclude tag:demo
+
+      - name: Publicar en la planilla
+        run: python scripts/publish_report.py
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$GOOGLE_SA_JSON"

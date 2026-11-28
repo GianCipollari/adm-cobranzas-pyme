@@ -1,0 +1,8 @@
+# Perfil de dbt para GitHub Actions. No tiene credenciales: DuckDB es un archivo local.
+adm_cobranzas:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: data/cobranzas.duckdb
+      threads: 4
