@@ -21,6 +21,11 @@ select
     round(sum(case when s.tramo in ('vencida_31_60', 'vencida_61_90', 'vencida_mas_90')
                    then s.saldo else 0 end), 2)                                         as saldo_vencido_mas_30,
     round(sum(case when s.tramo = 'vencida_mas_90' then s.saldo else 0 end), 2)        as saldo_vencido_mas_90,
+    (select round(sum(saldo_real), 2) from {{ ref('int_saldos_reales') }})              as deuda_real,
+    (select round(sum(saldo_real), 2) from {{ ref('int_saldos_reales') }} where dias_vencida > 0)
+                                                                                        as deuda_real_vencida,
+    (select round(sum(saldo_a_revisar + aplicado_a_cuenta), 2) from {{ ref('int_saldos_reales') }})
+                                                                                        as saldo_por_errores_de_carga,
     round(sum(case when s.tramo <> 'cancelada' then s.saldo else 0 end)
           / nullif(max(v.ventas), 0) * {{ var("dias_dso") }}, 1)                        as dso_dias,
     (select round(sum(importe_bruto), 2) from cupones where estado in ('en_transito', 'vencido_sin_liquidar'))

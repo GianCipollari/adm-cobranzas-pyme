@@ -31,9 +31,10 @@ alertas as (
     from saldos where cobros_imputados > 0 and tramo <> 'cancelada' and not es_duplicada
 
     union all
-    select 'deuda_mayor_90_dias', 'clientes', cliente_id, cliente_id, sum(saldo),
-           'Saldo vencido hace mas de 90 dias'
-    from saldos where tramo = 'vencida_mas_90' and not es_duplicada
+    select 'deuda_mayor_90_dias', 'clientes', cliente_id, cliente_id, sum(saldo_real),
+           'Deuda real vencida hace mas de 90 dias'
+    from {{ ref('int_saldos_reales') }}
+    where tramo = 'vencida_mas_90' and saldo_real > 1
     group by cliente_id
 
     union all

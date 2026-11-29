@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: mart_aging_clientes
-    description: "Deuda por cliente y tramo de antiguedad. Se publica en la pestaña reporte."
+    description: "Deuda real por cliente y tramo, separada de los saldos que vienen de errores de carga. Ordenada por antiguedad: es la lista de llamados."
     columns:
       - name: cliente_id
         tests: [unique, not_null]

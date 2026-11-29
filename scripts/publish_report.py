@@ -1,9 +1,10 @@
 """Publica los resultados de la conciliacion en la planilla de Google Sheets.
 
-Escribe tres pestañas (las crea si no existen y las reescribe completas):
-    reporte          indicadores generales + deuda por cliente y tramo
+Escribe (crea si no existen y reescribe completas):
+    reporte          para leer en la planilla: indicadores + deuda real por cliente y tramo
     alertas          todo lo que no cierra, un problema por fila
     costo_tarjetas   costo de cobrar con tarjeta por procesadora y plan
+    dash_*           tablas simples (una fila de titulos y datos) para Looker Studio
 
 Lee los marts de data/cobranzas.duckdb (hay que correr antes dbt build).
 Usa las mismas variables de entorno que extract_sheets.py: GOOGLE_SA_JSON y SHEET_ID.
@@ -26,15 +27,21 @@ MONEDA = {"numberFormat": {"type": "CURRENCY", "pattern": "$#,##0.00"}}
 NEGRITA = {"textFormat": {"bold": True}}
 
 KPIS = [
-    ("saldo_por_cobrar", "Saldo por cobrar"),
-    ("saldo_vencido", "Vencido"),
-    ("saldo_vencido_mas_30", "Vencido + 30 días"),
-    ("saldo_vencido_mas_90", "Vencido + 90 días"),
+    ("deuda_real", "Deuda real"),
+    ("deuda_real_vencida", "Deuda real vencida"),
+    ("saldo_por_cobrar", "Saldo bruto en facturas"),
+    ("saldo_por_errores_de_carga", "Saldo por errores de carga"),
     ("dso_dias", "DSO (días)"),
     ("tarjetas_en_transito", "Tarjetas en tránsito"),
     ("costo_tarjetas_pct", "Costo tarjetas (%)"),
     ("alertas", "Alertas abiertas"),
 ]
+DASH = {
+    "dash_kpis": "mart_kpis",
+    "dash_aging": "mart_aging_clientes",
+    "dash_alertas": "mart_conciliacion_alertas",
+    "dash_costo_tarjetas": "mart_costo_tarjetas",
+}
 
 
 def celda(v):
@@ -98,8 +105,10 @@ def main():
     ws.format("A4:D4", MONEDA)
     ws.format("F4", MONEDA)
     ws.format("A6:Z6", NEGRITA)
-    ws.format(f"F7:K{6 + len(aging)}", MONEDA)
+    ws.format(f"F7:L{6 + len(aging)}", MONEDA)   # deuda real y tramos
+    ws.format(f"N7:Q{6 + len(aging)}", MONEDA)   # saldo bruto, a cuenta, a revisar, a favor
     ws.freeze(rows=6)
+    ws.columns_auto_resize(0, len(cols_aging))
 
     # --- alertas -------------------------------------------------------------
     cols_al, alertas = consulta(
@@ -108,6 +117,7 @@ def main():
     escribir(ws, [cols_al, *alertas])
     ws.format("A1:Z1", NEGRITA)
     ws.freeze(rows=1)
+    ws.columns_auto_resize(0, len(cols_al))
 
     # --- costo de tarjetas ---------------------------------------------------
     cols_ct, costos = consulta(con, f"select * from {SCHEMA}.mart_costo_tarjetas")
@@ -115,10 +125,19 @@ def main():
     escribir(ws, [cols_ct, *costos])
     ws.format("A1:Z1", NEGRITA)
     ws.freeze(rows=1)
+    ws.columns_auto_resize(0, len(cols_ct))
+
+    # --- tablas simples para Looker Studio ------------------------------------
+    for nombre, mart in DASH.items():
+        cols, filas = consulta(con, f"select * from {SCHEMA}.{mart}")
+        ws = pestana(planilla, nombre, filas_min=len(filas) + 10, cols_min=len(cols) + 2)
+        escribir(ws, [cols, *filas])
+        ws.freeze(rows=1)
 
     print(f"reporte          {len(aging):>4} clientes con saldo")
     print(f"alertas          {len(alertas):>4} problemas")
     print(f"costo_tarjetas   {len(costos):>4} planes")
+    print(f"dash_*           {len(DASH):>4} pestañas para Looker Studio")
 
 
 if __name__ == "__main__":
